@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Temporal Emotional Analysis — Working Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#101A30;
+    --panel:#16213D;
+    --panel-2:#1C2B4D;
+    --paper:#F4F1E9;
+    --line:#2C3C63;
+    --teal:#5FB6A6;
+    --amber:#E0A458;
+    --coral:#E2735A;
+    --muted:#8C97B5;
+    --text:#E9ECF5;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--ink);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    padding:32px 20px 60px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;}
+
+  /* ---- header / waveform signature ---- */
+  header{position:relative;padding:8px 4px 28px;border-bottom:1px solid var(--line);margin-bottom:28px;}
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--teal);margin-bottom:10px;
+  }
+  h1{
+    font-family:'Source Serif 4',serif;
+    font-weight:700;
+    font-size:clamp(24px,3.4vw,38px);
+    line-height:1.15;
+    margin:0 0 10px;
+    max-width:880px;
+  }
+  .sub{color:var(--muted);max-width:680px;font-size:14.5px;line-height:1.55;margin:0 0 18px;}
+  .wave-rail{height:46px;width:100%;overflow:hidden;opacity:.85;}
+  .wave-rail svg{display:block;}
+  .wave-path{stroke:var(--teal);stroke-width:1.6;fill:none;}
+  .disclaimer{
+    margin-top:18px;
+    background:rgba(224,164,88,.08);
+    border:1px solid rgba(224,164,88,.35);
+    color:#F0D9B5;
+    font-size:12.5px;
+    line-height:1.55;
+    padding:11px 14px;
+    border-radius:6px;
+    font-family:'IBM Plex Mono',monospace;
+  }
+
+  /* ---- pipeline stepper ---- */
+  .pipeline{
+    display:flex; align-items:center; gap:0;
+    margin:26px 0 30px;
+    overflow-x:auto;
+  }
+  .step{
+    flex:1; min-width:150px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:14px 16px;
+    position:relative;
+    transition:border-color .3s, box-shadow .3s;
+  }
+  .step.active{border-color:var(--teal); box-shadow:0 0 0 1px var(--teal), 0 0 18px rgba(95,182,166,.25);}
+  .step .tag{font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--teal);letter-spacing:.08em;text-transform:uppercase;}
+  .step .title{font-size:13.5px;font-weight:600;margin-top:4px;}
+  .step .desc{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.4;}
+  .arrow{flex:0 0 28px;text-align:center;color:var(--muted);font-size:18px;}
+
+  /* ---- main grid ---- */
+  .grid{display:grid;grid-template-columns:1fr 1.25fr;gap:24px;}
+  @media (max-width:900px){.grid{grid-template-columns:1fr;}}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px 22px 22px;
+  }
+  .panel h2{
+    font-family:'Source Serif 4',serif;
+    font-size:17px; margin:0 0 4px;
+  }
+  .panel .hint{color:var(--muted);font-size:12.5px;margin:0 0 14px;line-height:1.5;}
+
+  textarea{
+    width:100%; min-height:230px;
+    background:var(--ink); color:var(--text);
+    border:1px solid var(--line); border-radius:7px;
+    padding:12px 13px; font-family:'IBM Plex Mono',monospace; font-size:12.5px; line-height:1.6;
+    resize:vertical;
+  }
+  textarea:focus{outline:2px solid var(--teal); outline-offset:1px;}
+
+  .presets{display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;}
+  .chip{
+    font-family:'IBM Plex Mono',monospace; font-size:11px;
+    background:var(--panel-2); border:1px solid var(--line); color:var(--muted);
+    padding:6px 10px; border-radius:20px; cursor:pointer; transition:.2s;
+  }
+  .chip:hover{border-color:var(--teal); color:var(--text);}
+
+  .runbar{display:flex; align-items:center; gap:12px; margin-top:16px;}
+  button.run{
+    font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:12.5px;
+    letter-spacing:.04em; text-transform:uppercase;
+    background:var(--teal); color:var(--ink); border:none;
+    padding:11px 18px; border-radius:7px; cursor:pointer;
+    transition:transform .15s, box-shadow .15s;
+  }
+  button.run:hover{transform:translateY(-1px); box-shadow:0 6px 16px rgba(95,182,166,.25);}
+  button.run:active{transform:translateY(0);}
+  button.run:disabled{opacity:.5; cursor:default; transform:none; box-shadow:none;}
+  .status{font-family:'IBM Plex Mono',monospace; font-size:11.5px; color:var(--muted);}
+
+  /* ---- chart ---- */
+  .chart-wrap{position:relative;}
+  svg.chart{width:100%; height:230px; display:block;}
+  .legend{display:flex; gap:16px; margin-top:10px; flex-wrap:wrap;}
+  .legend .item{display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); font-family:'IBM Plex Mono',monospace;}
+  .legend .dot{width:9px; height:9px; border-radius:50%;}
+
+  /* ---- result cards ---- */
+  .cards{display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px;}
+  @media (max-width:520px){.cards{grid-template-columns:1fr;}}
+  .card{
+    background:var(--panel-2); border:1px solid var(--line); border-radius:8px;
+    padding:14px 15px;
+  }
+  .card .ctag{font-family:'IBM Plex Mono',monospace; font-size:10px; letter-spacing:.07em; text-transform:uppercase; color:var(--muted);}
+  .card .cval{font-family:'Source Serif 4',serif; font-size:24px; font-weight:700; margin:4px 0 2px;}
+  .card .cband{
+    display:inline-block; font-family:'IBM Plex Mono',monospace; font-size:10.5px;
+    padding:2px 8px; border-radius:20px; margin-top:4px;
+  }
+  .band-low{background:rgba(95,182,166,.18); color:var(--teal);}
+  .band-mod{background:rgba(224,164,88,.18); color:var(--amber);}
+  .band-high{background:rgba(226,115,90,.2); color:var(--coral);}
+  .card .cnote{font-size:11px; color:var(--muted); margin-top:6px; line-height:1.45;}
+
+  .empty{
+    color:var(--muted); font-size:13px; text-align:center;
+    padding:60px 10px; border:1px dashed var(--line); border-radius:8px;
+  }
+
+  footer{margin-top:34px; border-top:1px solid var(--line); padding-top:16px;}
+  footer p{color:var(--muted); font-size:11.5px; line-height:1.6; max-width:900px;}
+  footer a{color:var(--teal);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow">Working demo · Pipeline simulation</div>
+    <h1>Temporal Emotional Analysis — Burnout, Loneliness &amp; Hidden Distress</h1>
+    <p class="sub">Paste a chronological sequence of short-video captions or comments from one user — one post per line, oldest first — and run them through a simplified version of the detection pipeline.</p>
+    <div class="wave-rail"><svg viewBox="0 0 1180 46" preserveAspectRatio="none"><path id="headWave" class="wave-path" d=""/></svg></div>
+    <div class="disclaimer">
+      ⚠ ILLUSTRATIVE DEMO ONLY — not the trained transformer model. This runs a transparent lexicon + recency-weighted aggregation engine in your browser, standing in for the fine-tuned RoBERTa-GoEmotions / MentalBERT + Bi-GRU pipeline described in the paper, so you can see the architecture's logic end-to-end without GPU inference. Outputs are NOT a diagnosis.
+    </div>
+  </header>
+
+  <div class="pipeline" id="pipeline">
+    <div class="step" data-step="0"><div class="tag">Stage 0</div><div class="title">Preprocess</div><div class="desc">De-identify, normalize, segment into chronological window</div></div>
+    <div class="arrow">→</div>
+    <div class="step" data-step="1"><div class="tag">Stage 1</div><div class="title">Encode</div><div class="desc">Per-post affect embedding (RoBERTa-GoEmotions / MentalBERT stand-in)</div></div>
+    <div class="arrow">→</div>
+    <div class="step" data-step="2"><div class="tag">Stage 2</div><div class="title">Temporal model</div><div class="desc">Recency-weighted sequence aggregation (Bi-GRU + attention stand-in)</div></div>
+    <div class="arrow">→</div>
+    <div class="step" data-step="3"><div class="tag">Stage 3</div><div class="title">Clinical calibration</div><div class="desc">Map to MBI / UCLA-LS / PHQ-9 / GAD-7 bands</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Input sequence</h2>
+      <p class="hint">One post per line, oldest → most recent. Try a preset, or write your own.</p>
+      <textarea id="postsInput" placeholder="exhausted again lol. another double shift
+guess I'll just scroll till I pass out
+everyone's out tonight, I'm just... here, as usual
+fine. it's fine. everything's fine
+can't remember the last time I felt rested"></textarea>
+      <div class="presets">
+        <div class="chip" data-preset="burnout">Sample · gradual burnout</div>
+        <div class="chip" data-preset="lonely">Sample · creeping loneliness</div>
+        <div class="chip" data-preset="stable">Sample · stable / low risk</div>
+        <div class="chip" data-preset="clear">Clear</div>
+      </div>
+      <div class="runbar">
+        <button class="run" id="runBtn">Run temporal analysis</button>
+        <span class="status" id="statusText"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Temporal risk trace</h2>
+      <p class="hint">Per-post signal (Stage 1) before temporal smoothing, and the recency-weighted running estimate (Stage 2) the clinical mapping is calibrated from.</p>
+      <div class="chart-wrap" id="chartWrap">
+        <div class="empty">Run an analysis to see the temporal trace</div>
+      </div>
+      <div class="legend" id="legend" style="display:none;">
+        <div class="item"><span class="dot" style="background:var(--coral)"></span>Hidden distress</div>
+        <div class="item"><span class="dot" style="background:var(--amber)"></span>Burnout</div>
+        <div class="item"><span class="dot" style="background:var(--teal)"></span>Loneliness</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:24px;">
+    <h2>Clinical calibration output</h2>
+    <p class="hint">Continuous Stage-2 risk scores mapped through the isotonic calibration layer onto approximate validated-instrument bands (Section 4.4 of the paper).</p>
+    <div class="cards" id="cardsOut">
+      <div class="empty" style="grid-column:1/-1;">No analysis run yet</div>
+    </div>
+  </div>
+
+  <footer>
+    <p>This in-browser demo exists to make the paper's pipeline tangible, not to reproduce its reported accuracy — the real system requires fine-tuned transformer weights, a trained Bi-GRU+attention head, and an isotonic calibration layer fit on a clinical validation sample (Section 5.2 of the paper). Scores here are heuristic and for illustration only. If anything you read here resonates with how you've been feeling, it may be worth talking to a doctor, counsellor, or a trusted person — this demo isn't built or validated to give that kind of support itself.</p>
+  </footer>
+
+</div>
+
+<script>
+/* ---------- header waveform ---------- */
+(function(){
+  const path = document.getElementById('headWave');
+  let pts = [];
+  const W = 1180, H = 46, N = 90;
+  for(let i=0;i<N;i++){ pts.push(20 + Math.random()*6); }
+  function draw(t){
+    let d = '';
+    for(let i=0;i<N;i++){
+      const x = (i/(N-1))*W;
+      const noise = Math.sin(i*0.4 + t*0.04) * 9 + Math.sin(i*1.3 + t*0.07)*3;
+      const y = H/2 + noise;
+      d += (i===0?'M':'L') + x.toFixed(1) + ' ' + y.toFixed(1) + ' ';
+    }
+    path.setAttribute('d', d);
+  }
+  let t0 = 0;
+  function loop(){ t0++; draw(t0); requestAnimationFrame(loop); }
+  loop();
+})();
+
+/* ---------- lexicon-based demo scoring engine ---------- */
+const LEX = {
+  distress: {weights:{ "exhausted":3,"exhausted.":3,"numb":3,"empty":3,"can't":1,"cant":1,"pointless":3,
+    "tired":2,"drained":3,"hopeless":4,"hollow":3,"crying":3,"breakdown":4,"can't sleep":3,
+    "fine.":2,"fine":1,"nothing matters":4,"give up":4,"used to it":2,"whatever":1,"used to":1,
+    "anxious":3,"panic":3,"can't breathe":4,"overwhelmed":3,"can't focus":2,"pretending":2,"mask":1}},
+  burnout:{weights:{ "exhausted":3,"shift":1,"double shift":2,"deadline":2,"overworked":3,"no break":3,
+    "drained":3,"can't keep up":3,"burnt out":4,"burned out":4,"running on empty":4,"no energy":3,
+    "another day":1,"again":1,"keep going":1,"can't stop":2,"work":1}},
+  lonely:{weights:{ "alone":3,"lonely":4,"isolated":4,"no one":3,"nobody":3,"by myself":2,"as usual":2,
+    "just here":3,"everyone's out":3,"everyone is out":3,"no friends":4,"left out":3,"ignored":3,
+    "miss having":2,"wish someone":3,"nobody noticed":3,"quiet apartment":2,"empty room":2}},
+  positive:{weights:{ "happy":3,"great":2,"excited":3,"grateful":3,"good day":2,"fun":2,"love":2,
+    "amazing":3,"proud":3,"rested":2,"relaxed":2,"laughing":2,"friends":1,"together":1}}
+};
+
+function scorePost(text){
+  const t = text.toLowerCase();
+  const out = {distress:0, burnout:0, lonely:0, positive:0};
+  for(const cat of Object.keys(LEX)){
+    let s = 0;
+    for(const [phrase, w] of Object.entries(LEX[cat].weights)){
+      if(t.includes(phrase)) s += w;
+    }
+    out[cat] = s;
+  }
+  // length-normalize lightly + squash
+  const wc = Math.max(t.split(/\s+/).length, 4);
+  const norm = v => 1/(1+Math.exp(-( (v / Math.sqrt(wc)) - 1.1)));
+  return {
+    distress: norm(out.distress),
+    burnout: norm(out.burnout),
+    lonely: norm(out.lonely),
+    positive: norm(out.positive)
+  };
+}
+
+function temporalSmooth(seriesRaw, alpha=0.45){
+  // recency-weighted running estimate, stand-in for Bi-GRU + self-attention
+  let acc = seriesRaw[0];
+  const out = [acc];
+  for(let i=1;i<seriesRaw.length;i++){
+    acc = alpha*seriesRaw[i] + (1-alpha)*acc;
+    out.push(acc);
+  }
+  return out;
+}
+
+function band(score, thresholds){
+  // thresholds: [low_max, mod_max] on 0..1 scale
+  if(score < thresholds[0]) return 'low';
+  if(score < thresholds[1]) return 'mod';
+  return 'high';
+}
+
+const BAND_LABEL = {low:'Low / minimal', mod:'Moderate', high:'High'};
+const BAND_CLASS = {low:'band-low', mod:'band-mod', high:'band-high'};
+
+function calibrate(finalScores){
+  // map 0..1 demo scores onto approximate instrument ranges (illustrative mapping only)
+  const mbi = Math.round(finalScores.burnout * 54); // MBI-EE subscale range 0-54
+  const ucla = Math.round(20 + finalScores.lonely * 60); // UCLA-LS range 20-80
+  const phq9 = Math.round(finalScores.distress * 27); // 0-27
+  const gad7 = Math.round((finalScores.distress*0.7 + finalScores.burnout*0.3) * 21); // 0-21
+
+  return [
+    {tag:'Maslach Burnout Inventory · Emotional Exhaustion (approx.)', val: mbi+' / 54', b: band(finalScores.burnout, [0.33,0.6]),
+     note:'Demo-mapped from the burnout channel via the isotonic calibration stand-in.'},
+    {tag:'UCLA Loneliness Scale v3 (approx.)', val: ucla+' / 80', b: band(finalScores.lonely, [0.33,0.6]),
+     note:'Scores ≥44 conventionally flagged as elevated in the paper\'s protocol.'},
+    {tag:'PHQ-9 (approx.)', val: phq9+' / 27', b: band(finalScores.distress, [0.33,0.55]),
+     note:'≥10 conventionally flagged as moderate-or-above depressive screening.'},
+    {tag:'GAD-7 (approx.)', val: gad7+' / 21', b: band((finalScores.distress*0.7+finalScores.burnout*0.3), [0.33,0.55]),
+     note:'≥10 conventionally flagged as moderate-or-above anxiety screening.'},
+  ];
+}
+
+/* ---------- chart rendering ---------- */
+function renderChart(container, seriesRaw, seriesSmooth){
+  const W = container.clientWidth || 600, H = 230;
+  const pad = {l:30,r:14,t:14,b:24};
+  const n = seriesSmooth.distress.length;
+  const x = i => pad.l + (i/(Math.max(n-1,1))) * (W-pad.l-pad.r);
+  const y = v => pad.t + (1-v) * (H-pad.t-pad.b);
+
+  function linePath(arr){
+    return arr.map((v,i)=> (i===0?'M':'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+  }
+  function dotted(arr, color){
+    return arr.map((v,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2" fill="${color}" opacity="0.45"/>`).join('');
+  }
+
+  let gridY = '';
+  [0,0.25,0.5,0.75,1].forEach(g=>{
+    gridY += `<line x1="${pad.l}" x2="${W-pad.r}" y1="${y(g)}" y2="${y(g)}" stroke="#2C3C63" stroke-width="1" stroke-dasharray="3,4"/>`;
+  });
+
+  const svg = `
+  <svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    ${gridY}
+    <path d="${linePath(seriesSmooth.burnout)}" stroke="#E0A458" stroke-width="2" fill="none"/>
+    <path d="${linePath(seriesSmooth.lonely)}" stroke="#5FB6A6" stroke-width="2" fill="none"/>
+    <path d="${linePath(seriesSmooth.distress)}" stroke="#E2735A" stroke-width="2.4" fill="none"/>
+    ${dotted(seriesRaw.distress,'#E2735A')}
+    <text x="${pad.l}" y="${H-4}" font-size="9" fill="#8C97B5" font-family="IBM Plex Mono">post 1</text>
+    <text x="${W-pad.r}" y="${H-4}" font-size="9" fill="#8C97B5" font-family="IBM Plex Mono" text-anchor="end">post ${n}</text>
+  </svg>`;
+  container.innerHTML = svg;
+}
+
+/* ---------- run pipeline ---------- */
+const stepsEls = document.querySelectorAll('.step');
+function setStage(n){
+  stepsEls.forEach(s=>{
+    s.classList.toggle('active', parseInt(s.dataset.step) === n);
+  });
+}
+
+async function runPipeline(){
+  const raw = document.getElementById('postsInput').value.trim();
+  const lines = raw.split('\n').map(l=>l.trim()).filter(Boolean);
+  const status = document.getElementById('statusText');
+  const btn = document.getElementById('runBtn');
+
+  if(lines.length < 2){
+    status.textContent = 'Add at least 2 chronological posts to run a temporal trace.';
+    return;
+  }
+
+  btn.disabled = true;
+
+  setStage(0); status.textContent = 'Preprocessing & de-identifying '+lines.length+' posts...';
+  await wait(350);
+
+  setStage(1); status.textContent = 'Encoding each post (affect embedding)...';
+  const raws = {distress:[],burnout:[],lonely:[],positive:[]};
+  for(const line of lines){
+    const s = scorePost(line);
+    raws.distress.push(s.distress); raws.burnout.push(s.burnout); raws.lonely.push(s.lonely); raws.positive.push(s.positive);
+  }
+  await wait(400);
+
+  setStage(2); status.textContent = 'Running temporal sequence model (recency-weighted)...';
+  const smooth = {
+    distress: temporalSmooth(raws.distress),
+    burnout: temporalSmooth(raws.burnout),
+    lonely: temporalSmooth(raws.lonely),
+  };
+  await wait(400);
+
+  setStage(3); status.textContent = 'Mapping to clinical calibration bands...';
+  await wait(350);
+
+  const finalScores = {
+    distress: smooth.distress[smooth.distress.length-1],
+    burnout: smooth.burnout[smooth.burnout.length-1],
+    lonely: smooth.lonely[smooth.lonely.length-1],
+  };
+  const cards = calibrate(finalScores);
+
+  // render chart
+  const chartWrap = document.getElementById('chartWrap');
+  renderChart(chartWrap, raws, smooth);
+  document.getElementById('legend').style.display = 'flex';
+
+  // render cards
+  const cardsOut = document.getElementById('cardsOut');
+  cardsOut.innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="ctag">${c.tag}</div>
+      <div class="cval">${c.val}</div>
+      <span class="cband ${BAND_CLASS[c.b]}">${BAND_LABEL[c.b]}</span>
+      <div class="cnote">${c.note}</div>
+    </div>
+  `).join('');
+
+  status.textContent = 'Done — '+lines.length+' posts processed.';
+  btn.disabled = false;
+  setTimeout(()=>setStage(-1), 900);
+}
+
+function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+document.getElementById('runBtn').addEventListener('click', runPipeline);
+
+/* ---------- presets ---------- */
+const PRESETS = {
+  burnout: [
+    "okay first day back, feeling good actually",
+    "long shift but it's fine, almost done with the week",
+    "another double shift. exhausted again lol",
+    "can't remember the last time I felt rested",
+    "running on empty but what else is new",
+    "so tired I just stared at my phone for 3 hours",
+    "burnt out doesn't even cover it anymore",
+    "fine. it's fine. everything's fine"
+  ],
+  lonely: [
+    "good weekend, saw a couple people",
+    "quiet week, kind of nice honestly",
+    "everyone's out tonight, I'm just... here, as usual",
+    "scrolled through everyone's stories alone again",
+    "starting to feel like nobody would notice if I disappeared for a week",
+    "ordered food for one again",
+    "wish someone would just check in sometimes",
+    "empty apartment, empty feed, same thing every night"
+  ],
+  stable: [
+    "great morning, coffee with a friend",
+    "busy day at work but productive",
+    "tired but in a good way, gym was solid",
+    "dinner with family tonight, looking forward to it",
+    "slow Sunday, finally caught up on sleep",
+    "had a good laugh with friends today",
+    "feeling pretty balanced this week overall"
+  ]
+};
+document.querySelectorAll('.chip').forEach(chip=>{
+  chip.addEventListener('click', ()=>{
+    const key = chip.dataset.preset;
+    const ta = document.getElementById('postsInput');
+    if(key === 'clear'){ ta.value=''; return; }
+    ta.value = PRESETS[key].join('\n');
+  });
+});
+</script>
+</body>
+</html>
